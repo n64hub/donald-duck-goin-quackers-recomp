@@ -94,8 +94,12 @@ finding that explains the game's code goes here or beside that code.
   colour. The frame's clear (func_80082D04) fills the colour image too only where the byte at 0x800BF540 is set and the
   word at 0x800F0790 clear: in the other levels (11 of 24: Duckie Mountain's trail, thehike, brush, forest_1_b and
   forest_boss among them) it clears the depth buffer alone, their sky and scenery covering a 4:3 screen, so a wide
-  picture's sides kept the frames before and the 3D drawn over them left trails. `src/game/widescreen.cpp` has the
-  colour cleared too in a wide picture, the sides then the level's fog colour where nothing is drawn, and widens what
+  picture's sides kept the frames before and the 3D drawn over them left trails. Their sky (the trail's forest, the
+  city's skyline) is a picture the game draws first each frame, behind everything, through the 2D drawer: four texture
+  rectangles, each a quarter of the screen at one of its corners. `src/game/widescreen.cpp` has the colour cleared too
+  in a wide picture, the sides then the level's fog colour where nothing is drawn, draws that picture out to the wide
+  picture's edges (RT64 stretches a rectangle only when it spans the screen, so the quarters stayed in the 4:3 middle
+  with the fog's colour beside them), and widens what
   the game decides for a 4:3 screen: its culling planes, its sprites and particles (projected on the CPU to texture
   rectangles and clipped to the screen, drawn past it with RT64's extended
   GBI under a scissor `RT64_SCISSOR_INSIDE_FRAMEBUFFER` counts only to the frame's edges), its full-screen fades, that

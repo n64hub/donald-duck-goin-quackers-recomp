@@ -191,7 +191,9 @@ text = "{ void dq_hud_text_end(uint8_t*); dq_hud_text_end(rdram); }"
 # The rings' HUD (a star's and Donald's counters at the top corners), objects the game places on the screen and draws
 # as sprites through func_80091AF0 while the byte at 0x800BF7E0 is set: each rectangle the 2D drawer (func_80091C5C)
 # writes meanwhile, at its start (the list in a0, the rectangle in a1) and once it has the list's end in v0, at
-# 0x80092884. src/game/widescreen.cpp draws them from the wide picture's edges there (none at Original).
+# 0x80092884. src/game/widescreen.cpp draws them from the wide picture's edges there, and the same hooks draw the
+# picture a level without a colour clear draws behind everything as its sky, four rectangles each a quarter of the
+# screen, out to the wide picture's edges (none at Original).
 
 [[patches.hook]]
 func = "func_80091C5C"
