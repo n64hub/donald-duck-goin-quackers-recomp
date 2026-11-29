@@ -2,7 +2,8 @@
 // the picture past: its frame clear (us.toml's hook in func_80028D58), its culling (the hook in func_80093B8C), its
 // full-screen 2D rectangles (the hook in func_80091C5C), a menu's backdrop (the hooks in func_800931E8), its sprites'
 // clip to the screen (the hook in func_80091AF0) and its HUD, placed at a 4:3 screen's corners (the hooks in
-// func_800B439C and the sprites' and text's drawers, and the 2D drawer's for the rings), each left alone at Original.
+// func_800B439C and the sprites' and text's drawers, and the 2D drawer's for the rings) and the picture some levels draw
+// behind everything as their sky (the 2D drawer's hooks too), each left alone at Original.
 // Its scene transition, drawn from the CPU, needs nothing here: RT64 stretches what the CPU writes across the wide
 // picture (CMakeLists.txt), so the black closes in from the picture's edges.
 // Nor does a plate or fade it draws in 3D just in front of the camera to cover the 4:3 screen (the newscast opens
@@ -635,8 +636,92 @@ extern "C" void dq_hud_text_end(uint8_t* rdram) {
 // and before it returns the list's end (v0), none at Original.
 static bool rings_rect_aligned = false;
 
+static gpr backdrop_start = 0;
+static int backdrop_side_x = 0, backdrop_side_y = 0;
+
+// The backdrop: a level that clears only the depth (the trail, the city's) draws a picture behind everything first, as
+// four texture rectangles through the 2D drawer, each a quarter of the screen (a 64 by 64 texture) at one of its
+// corners. RT64 stretches a rectangle across a wide picture only when it spans the screen, so they covered the 4:3
+// middle and the sides showed the fog's colour the depth clear left. Each quarter is drawn out to the wide picture's
+// edge under a scissor that reaches it instead, scaled from the screen's middle as much as the picture is wider, so
+// it fills the picture with nothing stretched, its top and bottom past the screen's edges. None at Original.
+static bool backdrop_quarter(uint8_t* rdram, gpr rect) {
+    const int32_t width = MEM_W(0, (gpr)(int32_t)0x8001A1B0) * 4, height = MEM_W(0, (gpr)(int32_t)0x8001A1B4) * 4;
+    const int32_t x0 = MEM_W(0x0, rect), y0 = MEM_W(0x4, rect), x1 = MEM_W(0x8, rect), y1 = MEM_W(0xC, rect);
+    if (width <= 0 || height <= 0 || (x0 != 0 && x0 != width / 2) || x1 != x0 + width / 2 ||
+        (y0 != 0 && y0 != height / 2) || y1 != y0 + height / 2) {
+        return false;
+    }
+    backdrop_side_x = x0 == 0 ? 0 : 1;
+    backdrop_side_y = y0 == 0 ? 0 : 1;
+    return true;
+}
+
+static gpr write_wide_scissor(uint8_t* rdram, gpr at) {
+    const int32_t width = MEM_W(0, (gpr)(int32_t)0x8001A1B0) * 4, height = MEM_W(0, (gpr)(int32_t)0x8001A1B4) * 4;
+    const int32_t left = -(int32_t)std::floor((widescreen_scale() - 1.0f) * width * 0.5f), right = width - left;
+    MEM_W(0, at) = (int32_t)0x00525464u; // gEXEnable
+    MEM_W(4, at) = (int32_t)((1u << 28) | 0x64u);
+    MEM_W(8, at) = (int32_t)ex_command(0x17); // gEXPushScissor
+    MEM_W(12, at) = 0;
+    MEM_W(16, at) = (int32_t)ex_command(0x05); // gEXSetScissor, G_SC_NON_INTERLACE
+    MEM_W(20, at) = (int32_t)((ex_origin_none << 2) | (ex_origin_none << 14));
+    MEM_W(24, at) = (int32_t)(((uint32_t)left & 0xFFFF) << 16);
+    MEM_W(28, at) = (int32_t)((((uint32_t)right & 0xFFFF) << 16) | ((uint32_t)height & 0xFFFF));
+    return at + 32;
+}
+
+// After the drawer wrote a quarter from start to end: its G_TEXRECT (then G_RDPHALF_1 with its coordinates and
+// G_RDPHALF_2 with their steps) as a gEXTextureRectangle scaled from the screen's middle, then the scissor put back.
+static gpr write_wide_backdrop(uint8_t* rdram, gpr start, gpr end) {
+    const float k = widescreen_scale();
+    const int32_t width = MEM_W(0, (gpr)(int32_t)0x8001A1B0) * 4, height = MEM_W(0, (gpr)(int32_t)0x8001A1B4) * 4;
+    for (gpr command = start; command + 24 <= end; command += 8) {
+        const uint32_t w0 = (uint32_t)MEM_W(0, command), w1 = (uint32_t)MEM_W(4, command);
+        if ((w0 >> 24) != 0xE4 || ((uint32_t)MEM_W(8, command) >> 24) != 0xB4 ||
+            ((uint32_t)MEM_W(16, command) >> 24) != 0xB3) {
+            continue;
+        }
+        const uint32_t tile = (w1 >> 24) & 7;
+        const uint32_t coords = (uint32_t)MEM_W(12, command), steps = (uint32_t)MEM_W(20, command);
+        const int32_t x0 = (w1 >> 12) & 0xFFF, y0 = w1 & 0xFFF, x1 = (w0 >> 12) & 0xFFF, y1 = w0 & 0xFFF;
+        int32_t s = (int16_t)(coords >> 16), t = (int16_t)(coords & 0xFFFF);
+        const int32_t dsdx = (int16_t)(steps >> 16), dtdy = (int16_t)(steps & 0xFFFF);
+        // Each quarter keeps its edge in the screen's middle and the texture coordinate it starts from there.
+        const float cx = width * 0.5f, cy = height * 0.5f;
+        const int32_t nx0 = backdrop_side_x == 0 ? (int32_t)std::lround(cx - (cx - x0) * k) : x0;
+        const int32_t nx1 = backdrop_side_x == 0 ? x1 : (int32_t)std::lround(cx + (x1 - cx) * k);
+        int32_t ny0 = backdrop_side_y == 0 ? (int32_t)std::lround(cy - (cy - y0) * k) : y0;
+        int32_t ny1 = backdrop_side_y == 0 ? y1 : (int32_t)std::lround(cy + (y1 - cy) * k);
+        const int32_t ndsdx = (int32_t)std::lround(dsdx / k), ndtdy = (int32_t)std::lround(dtdy / k);
+        if (ny0 < 0) {
+            // Its top is above the screen: drawn from the screen's top, the texture coordinate moved down to it.
+            t += (-ny0 * ndtdy) >> 7;
+            ny0 = 0;
+        }
+        ny1 = std::min(ny1, height);
+        MEM_W(0, command) = (int32_t)ex_command(0x02);
+        MEM_W(4, command) = (int32_t)(tile | (ex_origin_none << 3) | (ex_origin_none << 15));
+        MEM_W(8, command) = (int32_t)((((uint32_t)nx0 & 0xFFFF) << 16) | ((uint32_t)ny0 & 0xFFFF));
+        MEM_W(12, command) = (int32_t)((((uint32_t)nx1 & 0xFFFF) << 16) | ((uint32_t)ny1 & 0xFFFF));
+        MEM_W(16, command) = (int32_t)((((uint32_t)s & 0xFFFF) << 16) | ((uint32_t)t & 0xFFFF));
+        MEM_W(20, command) = (int32_t)((((uint32_t)ndsdx & 0xFFFF) << 16) | ((uint32_t)ndtdy & 0xFFFF));
+        break;
+    }
+    MEM_W(0, end) = (int32_t)ex_command(0x18); // gEXPopScissor
+    MEM_W(4, end) = 0;
+    return end + 8;
+}
+
 extern "C" gpr dq_rings_rect(uint8_t* rdram, gpr list, gpr rect) {
-    if (widescreen_scale() <= 1.0f || !rings_pass(rdram)) {
+    if (widescreen_scale() <= 1.0f) {
+        return list;
+    }
+    if (!rings_pass(rdram) && !hud_pass && backdrop_quarter(rdram, rect)) {
+        backdrop_start = write_wide_scissor(rdram, list);
+        return backdrop_start;
+    }
+    if (!rings_pass(rdram)) {
         return list;
     }
     const float width = MEM_W(0, (gpr)(int32_t)0x8001A1B0) * 4 / 100.0f;
@@ -655,6 +740,11 @@ extern "C" gpr dq_rings_rect(uint8_t* rdram, gpr list, gpr rect) {
 }
 
 extern "C" gpr dq_rings_rect_end(uint8_t* rdram, gpr end) {
+    if (backdrop_start != 0) {
+        const gpr start = backdrop_start;
+        backdrop_start = 0;
+        return write_wide_backdrop(rdram, start, end);
+    }
     if (!rings_rect_aligned) {
         return end;
     }
