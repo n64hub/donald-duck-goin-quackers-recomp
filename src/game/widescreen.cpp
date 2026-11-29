@@ -676,7 +676,6 @@ static gpr write_wide_scissor(uint8_t* rdram, gpr at) {
 static gpr write_wide_backdrop(uint8_t* rdram, gpr start, gpr end) {
     const float k = widescreen_scale();
     const int32_t width = MEM_W(0, (gpr)(int32_t)0x8001A1B0) * 4, height = MEM_W(0, (gpr)(int32_t)0x8001A1B4) * 4;
-    const bool fill = MEM_W(0, (gpr)(int32_t)0x80F00000) != 0; // DEBUG: both looks, a plan pokes which
     for (gpr command = start; command + 24 <= end; command += 8) {
         const uint32_t w0 = (uint32_t)MEM_W(0, command), w1 = (uint32_t)MEM_W(4, command);
         if ((w0 >> 24) != 0xE4 || ((uint32_t)MEM_W(8, command) >> 24) != 0xB4 ||
@@ -690,12 +689,11 @@ static gpr write_wide_backdrop(uint8_t* rdram, gpr start, gpr end) {
         const int32_t dsdx = (int16_t)(steps >> 16), dtdy = (int16_t)(steps & 0xFFFF);
         // Each quarter keeps its edge in the screen's middle and the texture coordinate it starts from there.
         const float cx = width * 0.5f, cy = height * 0.5f;
-        const float ky = fill ? k : 1.0f;
         const int32_t nx0 = backdrop_side_x == 0 ? (int32_t)std::lround(cx - (cx - x0) * k) : x0;
         const int32_t nx1 = backdrop_side_x == 0 ? x1 : (int32_t)std::lround(cx + (x1 - cx) * k);
-        int32_t ny0 = backdrop_side_y == 0 ? (int32_t)std::lround(cy - (cy - y0) * ky) : y0;
-        int32_t ny1 = backdrop_side_y == 0 ? y1 : (int32_t)std::lround(cy + (y1 - cy) * ky);
-        const int32_t ndsdx = (int32_t)std::lround(dsdx / k), ndtdy = (int32_t)std::lround(dtdy / ky);
+        int32_t ny0 = backdrop_side_y == 0 ? (int32_t)std::lround(cy - (cy - y0) * k) : y0;
+        int32_t ny1 = backdrop_side_y == 0 ? y1 : (int32_t)std::lround(cy + (y1 - cy) * k);
+        const int32_t ndsdx = (int32_t)std::lround(dsdx / k), ndtdy = (int32_t)std::lround(dtdy / k);
         if (ny0 < 0) {
             // Its top is above the screen: drawn from the screen's top, the texture coordinate moved down to it.
             t += (-ny0 * ndtdy) >> 7;

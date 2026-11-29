@@ -98,7 +98,7 @@ finding that explains the game's code goes here or beside that code.
   city's skyline) is a picture the game draws first each frame, behind everything, through the 2D drawer: four texture
   rectangles, each a quarter of the screen at one of its corners. `src/game/widescreen.cpp` has the colour cleared too
   in a wide picture, the sides then the level's fog colour where nothing is drawn, draws that picture out to the wide
-  picture's edges (RT64 stretches a rectangle only when it spans the screen, so the quarters stayed in the 4:3 middle
+  picture's edges, scaled up evenly from the screen's middle and its top and bottom cropped, nothing stretched (RT64 stretches a rectangle only when it spans the screen, so the quarters stayed in the 4:3 middle
   with the fog's colour beside them), and widens what
   the game decides for a 4:3 screen: its culling planes, its sprites and particles (projected on the CPU to texture
   rectangles and clipped to the screen, drawn past it with RT64's extended
