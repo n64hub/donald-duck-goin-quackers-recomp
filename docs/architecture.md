@@ -26,6 +26,11 @@ finding that explains the game's code goes here or beside that code.
   `runtime-patches/` sends the message once RT64 has read the list. Without it a slow renderer (lavapipe, a page on a
   busy host) read lists being rewritten: a crash in `RT64::Interpreter::processDisplayLists` or "Unable to find a
   matching GBI".
+- **A script on no object.** A script's variable can read as no object: one it spawned with the level's pool of
+  spawned objects full, or a list's empty entry. The engine's script code, Rayman 2's, reads such an object's +4
+  unchecked in a procedure (func_80050F10, through func_8002BA78) and in an `object.call` (func_80050C4C, through
+  func_8004FFD0), and faults, on the console too. Rayman 2 crashed so at the end of two boss fights; no scene of this
+  game is known to. Three hooks in `us.toml` make the procedure return and leave the call out.
 - **One frame a VI.** The game keys its cache of texture loads by the retrace count a frame starts in, and has one
   display list buffer, so it takes for granted that no two frames start in one VI: a console's CPU never builds them
   that fast. The recomp's does, and such a frame calls the load blocks the frame before wrote, where its own commands

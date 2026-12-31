@@ -262,3 +262,43 @@ text = "{ void pause_self(uint8_t*); pause_self(rdram); }"
 func = "func_800875CC"
 before_vram = 0x80087658
 text = "if (!(ctx->f20.fl < ctx->f22.fl)) ctx->f22.fl = ctx->f20.fl + 1.0f; if (!(ctx->f24.fl < ctx->f26.fl)) ctx->f26.fl = ctx->f24.fl + 1.0f;"
+
+# A script on no object. The engine is Rayman 2's, and so is its script code, instruction for instruction in these three
+# functions, which read an object's +4 with no check: func_8002BA78, for the procedure func_80050F10 runs on an object,
+# which checks for no object only after the call (a script's error, which stops that script), and func_8004FFD0, which
+# evaluates the object of an "object.call" node for func_80050C4C. A script's variable can read as none, an object it
+# spawned with the level's pool of them full among them, and Rayman 2 crashed so at the end of two boss fights. The
+# first hook returns with no object, and func_80050F10's own check follows. The second makes func_8004FFD0 give no
+# object for none; the third leaves out the call with its parameters (the nodes after it with a deeper indent, their
+# byte +6), gives 0 as its result and goes on at the node after them.
+[[patches.hook]]
+func = "func_8002BA78"
+before_vram = 0x8002BA78
+text = "if (ctx->r4 == 0) return;"
+
+[[patches.hook]]
+func = "func_8004FFD0"
+before_vram = 0x8004FFF0
+text = '''if (ctx->r3 == 0) {
+    MEM_W(0, ctx->r17) = 0;
+    ctx->r31 = MEM_W(0x28, ctx->r29);
+    ctx->r17 = MEM_W(0x24, ctx->r29);
+    ctx->r16 = MEM_W(0x20, ctx->r29);
+    ctx->r29 = ADD32(ctx->r29, 0x30);
+    return;
+}'''
+
+[[patches.hook]]
+func = "func_80050C4C"
+before_vram = 0x80050C70
+text = '''if (MEM_W(0x10, ctx->r29) == 0) {
+    int indent = MEM_BU(6, ctx->r2);
+    do ctx->r2 = ADD32(ctx->r2, 8); while (MEM_BU(6, ctx->r2) > indent);
+    MEM_W(0, ctx->r18) = 0;
+    ctx->r31 = MEM_W(0x24, ctx->r29);
+    ctx->r18 = MEM_W(0x20, ctx->r29);
+    ctx->r17 = MEM_W(0x1C, ctx->r29);
+    ctx->r16 = MEM_W(0x18, ctx->r29);
+    ctx->r29 = ADD32(ctx->r29, 0x28);
+    return;
+}'''
